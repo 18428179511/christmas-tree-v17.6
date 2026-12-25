@@ -179,8 +179,17 @@
     background:rgba(4,8,9,.94);
   }
   .lightbox[hidden]{display:none}
-  .lightbox img{max-width:86vw;max-height:72vh;border-radius:5px;box-shadow:0 26px 70px rgba(0,0,0,.62)}
+  .lightbox img{max-width:86vw;max-height:70vh;border-radius:5px;box-shadow:0 26px 70px rgba(0,0,0,.62)}
   .lightbox p{margin:0;font-size:12px;color:#7d9793;letter-spacing:.06em}
+  .lb-bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center}
+  .lb-del{
+    height:40px;padding:0 18px;border-radius:999px;
+    border:1px solid rgba(186,86,86,.55);background:rgba(186,86,86,.16);
+    color:#f0cdc8;font-size:13px;font-family:inherit;cursor:pointer;
+    transition:background .2s ease;
+  }
+  .lb-del:hover{background:rgba(186,86,86,.30)}
+  .lb-del:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
   .lb-close{
     position:absolute;top:16px;right:16px;width:44px;height:44px;border-radius:50%;
     border:1px solid var(--line);background:rgba(10,24,24,.72);color:#cfe6e3;
@@ -260,7 +269,10 @@
 <div class="lightbox" id="lightbox" hidden>
   <button class="lb-close" id="lbClose" type="button" aria-label="关闭照片">×</button>
   <img id="lbImg" alt="挂上树的照片">
-  <p>点任意处关闭</p>
+  <div class="lb-bar">
+    <p>点空白处关闭 · 按 Delete 也能取下</p>
+    <button class="lb-del" id="lbDel" type="button">取下这张照片</button>
+  </div>
 </div>
 
 <div class="credit">
@@ -718,7 +730,7 @@
       var pt = photos[ph];
       var pdx = x - pt.sx, pdy = y - pt.sy;
       if (pdx * pdx + pdy * pdy < (pt.rr + 6) * (pt.rr + 6)){
-        openPhoto(pt.full);
+        openPhoto(pt);
         return;
       }
     }
@@ -823,17 +835,39 @@
   /* ---------- 照片 ---------- */
   var lb = document.getElementById('lightbox');
   var lbImg = document.getElementById('lbImg');
-  function openPhoto(url){
-    lbImg.src = url;
+  var lbDel = document.getElementById('lbDel');
+  var currentPhoto = null;
+
+  function openPhoto(photo){
+    currentPhoto = photo;
+    lbImg.src = photo.full;
     lb.hidden = false;
   }
   function closePhoto(){
     lb.hidden = true;
     lbImg.removeAttribute('src');
+    currentPhoto = null;
   }
+  function removePhoto(photo){
+    var i = photos.indexOf(photo);
+    if (i < 0) return;
+    photos.splice(i, 1);
+    if (photo.full) URL.revokeObjectURL(photo.full);
+    closePhoto();
+    toast('照片已从树上取下');
+  }
+  lbDel.addEventListener('click', function(e){
+    e.stopPropagation();
+    if (currentPhoto) removePhoto(currentPhoto);
+  });
   lb.addEventListener('click', closePhoto);
   document.addEventListener('keydown', function(e){
-    if (e.key === 'Escape' && !lb.hidden) closePhoto();
+    if (lb.hidden) return;
+    if (e.key === 'Escape') closePhoto();
+    if ((e.key === 'Delete' || e.key === 'Backspace') && currentPhoto){
+      e.preventDefault();
+      removePhoto(currentPhoto);
+    }
   });
 
   function addPhotos(files){
@@ -861,7 +895,7 @@
             born: S.tt,
             sx: 0, sy: 0, rr: 10
           });
-          toast('挂上了一张照片');
+          toast('挂上了一张照片，点它可以放大或取下');
         };
         im.onerror = function(){ toast('这张图片读不出来'); };
         im.src = url;
