@@ -80,7 +80,7 @@
   @media (min-width:960px){
     .rail{
       display:block;position:fixed;z-index:4;
-      right:26px;top:206px;width:228px;max-height:52vh;overflow-y:auto;
+      right:26px;top:252px;width:228px;max-height:44vh;overflow-y:auto;
       padding-left:2px;
     }
     .rail-head{
@@ -162,8 +162,12 @@
     display:none;flex-direction:column;gap:4px;padding:8px;
     border-radius:14px;background:rgba(7,17,18,.94);border:1px solid var(--line);
     box-shadow:0 18px 44px rgba(0,0,0,.5);
+    position:absolute;top:0;right:calc(100% + 8px);
   }
   .tracks.on{display:flex}
+  @media (max-width:760px){
+    .tracks{top:calc(100% + 8px);right:0}
+  }
   .tracks button,.tracks label{
     height:36px;padding:0 12px;border-radius:9px;border:1px solid transparent;
     background:transparent;color:#a9c2bd;font-size:12.5px;font-family:inherit;
@@ -239,6 +243,7 @@
     <button type="button" data-track="silent" aria-pressed="false">平安夜</button>
     <button type="button" data-track="wish" aria-pressed="false">圣诞祝福</button>
     <label>本地音频<input type="file" id="audioInput" accept="audio/*" hidden></label>
+    <button type="button" id="resetAudio" hidden>恢复八音盒</button>
   </div>
 </div>
 
@@ -936,7 +941,75 @@
              ['D5',1],['D5',1],['C5',1],['B4',1],['A4',2],['B4',1],['A4',1],['G4',3],['R',1]]
   };
 
-  var AU = { ctx: null, master: null, timer: 0, next: 0, idx: 0, playing: false, track: 'jingle', mode: 'synth', el: null };
+  var AU = {
+    ctx: null, master: null, timer: 0, next: 0, idx: 0, playing: false,
+    track: 'jingle', mode: 'synth', el: null,
+    range: { start: 0, end: 0 }, monitor: 0, saved: false, label: ''
+  };
+  var RANGE = { start: 0, end: 0 };   /* 固定高潮段落的起点/终点（秒），0 表示整首 */
+
+  /* 自选音频：存进 IndexedDB，下次打开还是这首 */
+  var DB_NAME = 'christmas-tree-audio';
+
+  function idbOpen(){
+    return new Promise(function(res, rej){
+      if (!window.indexedDB) { rej(new Error('no idb')); return; }
+      var rq = indexedDB.open(DB_NAME, 1);
+      rq.onupgradeneeded = function(){ rq.result.createObjectStore('files'); };
+      rq.onsuccess = function(){ res(rq.result); };
+      rq.onerror = function(){ rej(rq.error); };
+    });
+  }
+  function idbSave(blob){
+    idbOpen().then(function(db){
+      db.transaction('files', 'readwrite').objectStore('files').put(blob, 'theme');
+    }).catch(function(){});
+  }
+  function idbLoad(){
+    return idbOpen().then(function(db){
+      return new Promise(function(res){
+        var rq = db.transaction('files', 'readonly').objectStore('files').get('theme');
+        rq.onsuccess = function(){ res(rq.result || null); };
+        rq.onerror = function(){ res(null); };
+      });
+    }).catch(function(){ return null; });
+  }
+  function idbDrop(){
+    idbOpen().then(function(db){
+      db.transaction('files', 'readwrite').objectStore('files').delete('theme');
+    }).catch(function(){});
+  }
+
+  function auUseBlob(blob){
+    if (!AU.el){
+      AU.el = new Audio();
+      AU.el.volume = 0.55;
+      AU.el.preload = 'auto';
+    }
+    var old = AU.el.getAttribute('src');
+    if (old && old.indexOf('blob:') === 0) URL.revokeObjectURL(old);
+    AU.el.src = URL.createObjectURL(blob);
+    AU.mode = 'file';
+    AU.range.start = RANGE.start || 0;
+    AU.range.end = RANGE.end || 0;
+    AU.el.loop = !AU.range.end;
+    AU.saved = true;
+    if (AU.range.start) AU.el.currentTime = AU.range.start;
+  }
+
+  function auMonitorStart(){
+    if (AU.monitor) return;
+    AU.monitor = setInterval(function(){
+      if (AU.mode !== 'file' || !AU.el || AU.el.paused) return;
+      var r = AU.range;
+      if (r.end > 0 && (AU.el.currentTime > r.end || AU.el.currentTime < r.start - 0.4)){
+        AU.el.currentTime = r.start;
+      }
+    }, 80);
+  }
+  function auMonitorStop(){
+    if (AU.monitor){ clearInterval(AU.monitor); AU.monitor = 0; }
+  }
 
   function auEnsure(){
     if (!AU.ctx){
@@ -993,20 +1066,35 @@
   function auSync(){
     var b = document.getElementById('musicBtn');
     b.setAttribute('aria-pressed', String(AU.playing));
-    document.getElementById('musicLabel').textContent = AU.playing ? '播放中' : '音乐';
-    document.getElementById('tracks').classList.toggle('on', AU.playing);
+    document.getElementById('musicLabel').textContent =
+      AU.playing ? '播放中' : (AU.mode === 'file' ? (AU.label || '自选曲') : '音乐');
+    document.getElementById('tracks').classList.toggle('on', AU.playing || AU.mode === 'file');
     var btns = document.querySelectorAll('.tracks button[data-track]');
     for (var i = 0; i < btns.length; i++){
       var on = btns[i].getAttribute('data-track') === AU.track && AU.mode === 'synth';
       btns[i].setAttribute('aria-pressed', String(on));
     }
+    var reset = document.getElementById('resetAudio');
+    if (reset) reset.hidden = AU.mode !== 'file';
   }
 
   function auPlay(){
     if (AU.mode === 'file' && AU.el){
-      AU.el.play().catch(function(){});
+      if (AU.range.start && Math.abs(AU.el.currentTime - AU.range.start) > 1.2){
+        AU.el.currentTime = AU.range.start;
+      }
+      var pr = AU.el.play();
       AU.playing = true;
+      auMonitorStart();
       auSync();
+      if (pr && pr.catch){
+        pr.catch(function(){
+          AU.playing = false;
+          auMonitorStop();
+          auSync();
+          toast('浏览器拦了一次播放，再点一下「音乐」');
+        });
+      }
       return;
     }
     if (!auEnsure()){ toast('这个浏览器不支持网页音频'); return; }
@@ -1024,6 +1112,7 @@
     if (AU.timer){ clearInterval(AU.timer); AU.timer = 0; }
     if (AU.mode === 'file' && AU.el){
       AU.el.pause();
+      auMonitorStop();
     } else if (AU.master){
       AU.master.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.09);
     }
@@ -1040,9 +1129,21 @@
       AU.track = this.getAttribute('data-track');
       AU.idx = 0;
       AU.mode = 'synth';
+      AU.label = '';
+      AU.range.start = 0;
+      AU.range.end = 0;
+      auMonitorStop();
       if (AU.el && !AU.el.paused) AU.el.pause();
-      if (AU.ctx) AU.next = AU.ctx.currentTime + 0.05;
-      if (!AU.playing) auPlay(); else { auTick(); auSync(); }
+      if (!AU.playing){
+        auPlay();
+      } else if (auEnsure()){
+        AU.master.gain.cancelScheduledValues(AU.ctx.currentTime);
+        AU.master.gain.setTargetAtTime(0.30, AU.ctx.currentTime, 0.08);
+        AU.next = AU.ctx.currentTime + 0.05;
+        auTick();
+        if (!AU.timer) AU.timer = setInterval(auTick, 60);
+        auSync();
+      }
     });
   }
 
@@ -1050,20 +1151,53 @@
     var f = this.files && this.files[0];
     this.value = '';
     if (!f) return;
-    if (!AU.el){
-      AU.el = new Audio();
-      AU.el.loop = true;
-      AU.el.volume = 0.55;
-    }
-    if (AU.el.getAttribute('src')) URL.revokeObjectURL(AU.el.getAttribute('src'));
-    AU.el.src = URL.createObjectURL(f);
-    AU.mode = 'file';
+    AU.label = '自选曲';
+    auUseBlob(f);
+    idbSave(f);
     if (AU.timer){ clearInterval(AU.timer); AU.timer = 0; }
     if (AU.master) AU.master.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.06);
     AU.el.play().catch(function(){});
     AU.playing = true;
+    auMonitorStart();
     auSync();
-    toast('已换成你选的音频');
+    toast('已换成这首，下次打开还在');
+  });
+
+  document.getElementById('resetAudio').addEventListener('click', function(){
+    idbDrop();
+    if (AU.el){
+      AU.el.pause();
+      var s = AU.el.getAttribute('src');
+      if (s && s.indexOf('blob:') === 0) URL.revokeObjectURL(s);
+      AU.el.removeAttribute('src');
+    }
+    auMonitorStop();
+    AU.mode = 'synth';
+    AU.label = '';
+    AU.range.start = 0;
+    AU.range.end = 0;
+    auSync();
+    toast('已恢复八音盒');
+  });
+
+  /* 打开页面时先找本地记住的音频，再看仓库里有没有主题曲 */
+  var THEME_SRC = document.body.getAttribute('data-theme') || '';
+  idbLoad().then(function(blob){
+    if (blob){
+      AU.label = '自选曲';
+      auUseBlob(blob);
+      auSync();
+      return;
+    }
+    if (!THEME_SRC) return;
+    return fetch(THEME_SRC).then(function(r){
+      if (!r.ok) throw new Error('no theme');
+      return r.blob();
+    }).then(function(b){
+      AU.label = '主题曲';
+      auUseBlob(b);
+      auSync();
+    }).catch(function(){});
   });
 
   /* ---------- 主循环 ---------- */
