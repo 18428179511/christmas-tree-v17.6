@@ -71,8 +71,7 @@
 
   /* ---------- 版本 ---------- */
   .ver{
-    position:fixed;z-index:4;right:16px;top:calc(22px + env(safe-area-inset-top,0px));
-    font-size:11px;letter-spacing:.12em;color:#5f7a76;pointer-events:none;
+    margin-top:14px;font-size:11px;letter-spacing:.12em;color:#5f7a76;
     font-family:ui-monospace,Consolas,monospace;
   }
 
@@ -81,7 +80,7 @@
   @media (min-width:960px){
     .rail{
       display:block;position:fixed;z-index:4;
-      right:26px;top:96px;width:228px;max-height:56vh;overflow-y:auto;
+      right:26px;top:206px;width:228px;max-height:52vh;overflow-y:auto;
       padding-left:2px;
     }
     .rail-head{
@@ -152,6 +151,43 @@
     .credit a:hover{color:#a9c2bd}
   }
 
+  /* ---------- 音乐 ---------- */
+  .audio{
+    position:fixed;z-index:6;right:16px;top:calc(20px + env(safe-area-inset-top,0px));
+    display:flex;flex-direction:column;align-items:flex-end;gap:8px;
+  }
+  .audio-btn{display:inline-flex;align-items:center;gap:7px}
+  .audio-btn svg{width:14px;height:14px;display:block;flex:none}
+  .tracks{
+    display:none;flex-direction:column;gap:4px;padding:8px;
+    border-radius:14px;background:rgba(7,17,18,.94);border:1px solid var(--line);
+    box-shadow:0 18px 44px rgba(0,0,0,.5);
+  }
+  .tracks.on{display:flex}
+  .tracks button,.tracks label{
+    height:36px;padding:0 12px;border-radius:9px;border:1px solid transparent;
+    background:transparent;color:#a9c2bd;font-size:12.5px;font-family:inherit;
+    text-align:left;cursor:pointer;white-space:nowrap;line-height:36px;
+  }
+  .tracks button:hover,.tracks label:hover{background:rgba(20,44,42,.85);color:#dfeee9}
+  .tracks button[aria-pressed="true"]{color:#f2d9b3;background:rgba(232,163,63,.14);border-color:rgba(232,163,63,.32)}
+
+  /* ---------- 照片放大 ---------- */
+  .lightbox{
+    position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:14px;padding:24px;
+    background:rgba(4,8,9,.94);
+  }
+  .lightbox[hidden]{display:none}
+  .lightbox img{max-width:86vw;max-height:72vh;border-radius:5px;box-shadow:0 26px 70px rgba(0,0,0,.62)}
+  .lightbox p{margin:0;font-size:12px;color:#7d9793;letter-spacing:.06em}
+  .lb-close{
+    position:absolute;top:16px;right:16px;width:44px;height:44px;border-radius:50%;
+    border:1px solid var(--line);background:rgba(10,24,24,.72);color:#cfe6e3;
+    font-size:20px;line-height:1;cursor:pointer;
+  }
+  .lb-close:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
   .toast{
     position:fixed;z-index:6;left:50%;bottom:calc(156px + env(safe-area-inset-bottom,0px));
     transform:translate(-50%,10px);opacity:0;
@@ -180,10 +216,22 @@
 <header class="head">
   <div class="mark">12 · 25 冬夜</div>
   <h1>圣诞许愿树</h1>
-  <p class="lede">点一下树身，挂上一颗彩球；写下的话会跟着树枝一起慢慢转。想热闹一点，就去点亮<b>顶端的星</b>。</p>
+  <p class="lede">点一下树身，挂一颗彩球；写下的话会跟着树枝慢慢转。也能挂上照片、放一首曲子，或者点亮顶端的星。</p>
+  <div class="ver">christmas-tree · v17.6</div>
 </header>
 
-<div class="ver">christmas-tree · v17.6</div>
+<div class="audio">
+  <button class="pill audio-btn" id="musicBtn" type="button" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
+    <span id="musicLabel">音乐</span>
+  </button>
+  <div class="tracks" id="tracks">
+    <button type="button" data-track="jingle" aria-pressed="true">铃儿响叮当</button>
+    <button type="button" data-track="silent" aria-pressed="false">平安夜</button>
+    <button type="button" data-track="wish" aria-pressed="false">圣诞祝福</button>
+    <label>本地音频<input type="file" id="audioInput" accept="audio/*" hidden></label>
+  </div>
+</div>
 
 <aside class="rail" aria-label="心愿清单">
   <div class="rail-head"><span>挂上树的心愿</span><b id="wishCount">0</b></div>
@@ -201,14 +249,22 @@
     <button class="pill" type="button" data-k="snow" aria-pressed="true">飘雪</button>
     <button class="pill" type="button" data-k="lights" aria-pressed="true">彩灯</button>
     <button class="pill" type="button" data-k="spin" aria-pressed="true">旋转</button>
+    <button class="pill" type="button" id="photoBtn">挂照片</button>
     <button class="pill" type="button" id="boom">放烟花</button>
   </div>
+  <input type="file" id="photoInput" accept="image/*" multiple hidden>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<div class="lightbox" id="lightbox" hidden>
+  <button class="lb-close" id="lbClose" type="button" aria-label="关闭照片">×</button>
+  <img id="lbImg" alt="挂上树的照片">
+  <p>点任意处关闭</p>
+</div>
+
 <div class="credit">
-  <a href="https://github.com/18428179511/christmas-tree-v17.6" target="_blank" rel="noopener">christmas-tree-v17.6</a> · 单文件 Canvas 动画，无依赖
+  <a href="https://github.com/18428179511/christmas-tree-v17.6" target="_blank" rel="noopener">christmas-tree-v17.6</a> · 单文件 Canvas 动画 · 照片与音乐都在你的设备上处理
 </div>
 
 <script>
@@ -233,7 +289,7 @@
 
   var W = 0, H = 0, DPR = 1;
   var cx = 0, cy = 0, unit = 0, TH = 0, baseR = 0, topY = 0;
-  var pts = [], snow = [], fw = [], wishes = [];
+  var pts = [], snow = [], fw = [], wishes = [], photos = [];
   var starX = 0, starY = 0, starR = 0;
   var bgFill = null, mistFill = null;
   var TILT = 0.10, COS = Math.cos(TILT), SIN = Math.sin(TILT);
@@ -470,6 +526,51 @@
       }
     }
 
+    /* 照片 */
+    for (var ph = 0; ph < photos.length; ph++){
+      var p = photos[ph];
+      var pq = project(p.h, p.ang, p.r);
+      p.sx = pq.x; p.sy = pq.y;
+      var pnear = 1 - (pq.z + 1) / 2;
+      var pr = Math.max(10, unit * 0.115 * pq.s * (0.85 + 0.25 * pnear));
+      var page = RM ? 1 : Math.min(1, (S.tt - p.born) / 22);
+      pr *= 0.7 + 0.3 * page;
+      p.rr = pr;
+
+      ctx.globalCompositeOperation = 'lighter';
+      dot('amber', pq.x, pq.y, pr * 2.2, 0.22);
+
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = 'rgba(5,12,13,.72)';
+      ctx.beginPath();
+      ctx.arc(pq.x, pq.y, pr * 1.10, 0, TAU);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.55 + 0.45 * pnear;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pq.x, pq.y, pr, 0, TAU);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(p.thumb, pq.x - pr, pq.y - pr, pr * 2, pr * 2);
+      ctx.restore();
+
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = 'rgba(244,238,227,.82)';
+      ctx.lineWidth = Math.max(1.2, pr * 0.075);
+      ctx.beginPath();
+      ctx.arc(pq.x, pq.y, pr, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 0.42;
+      ctx.strokeStyle = 'rgba(232,163,63,.9)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pq.x, pq.y - pr);
+      ctx.lineTo(pq.x, pq.y - pr * 1.9);
+      ctx.stroke();
+    }
+
     /* 雪花 */
     ctx.globalCompositeOperation = 'source-over';
     if (S.snow){
@@ -613,6 +714,15 @@
     var r = cvs.getBoundingClientRect();
     var x = e.clientX - r.left, y = e.clientY - r.top;
 
+    for (var ph = 0; ph < photos.length; ph++){
+      var pt = photos[ph];
+      var pdx = x - pt.sx, pdy = y - pt.sy;
+      if (pdx * pdx + pdy * pdy < (pt.rr + 6) * (pt.rr + 6)){
+        openPhoto(pt.full);
+        return;
+      }
+    }
+
     for (var i = 0; i < wishes.length; i++){
       var w = wishes[i];
       var dx = x - w.sx, dy = y - w.sy;
@@ -657,8 +767,14 @@
       var dx = mouse.x - w.sx, dy = mouse.y - w.sy;
       if (dx * dx + dy * dy < (w.rr + 10) * (w.rr + 10)) { hover = w; break; }
     }
+    var overPhoto = false;
+    for (var ph = 0; ph < photos.length; ph++){
+      var pt = photos[ph];
+      var pdx = mouse.x - pt.sx, pdy = mouse.y - pt.sy;
+      if (pdx * pdx + pdy * pdy < (pt.rr + 8) * (pt.rr + 8)) { overPhoto = true; break; }
+    }
     var overStar = (mouse.x - starX) * (mouse.x - starX) + (mouse.y - starY) * (mouse.y - starY) < 46 * 46;
-    cvs.style.cursor = (hover || overStar) ? 'pointer' : (inCone(mouse.x, mouse.y) ? 'copy' : 'crosshair');
+    cvs.style.cursor = (hover || overPhoto || overStar) ? 'pointer' : (inCone(mouse.x, mouse.y) ? 'copy' : 'crosshair');
   }, { passive: true });
 
   cvs.addEventListener('pointerleave', function(){ mouse.on = false; hover = null; });
@@ -704,6 +820,218 @@
     if (sp) sp.setAttribute('aria-pressed', 'false');
   }
 
+  /* ---------- 照片 ---------- */
+  var lb = document.getElementById('lightbox');
+  var lbImg = document.getElementById('lbImg');
+  function openPhoto(url){
+    lbImg.src = url;
+    lb.hidden = false;
+  }
+  function closePhoto(){
+    lb.hidden = true;
+    lbImg.removeAttribute('src');
+  }
+  lb.addEventListener('click', closePhoto);
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && !lb.hidden) closePhoto();
+  });
+
+  function addPhotos(files){
+    var room = 8 - photos.length;
+    if (room <= 0){ toast('树上最多挂 8 张照片'); return; }
+    var list = Array.prototype.slice.call(files, 0, room);
+    if (files.length > room) toast('最多 8 张，先挂了前面 ' + room + ' 张');
+    for (var i = 0; i < list.length; i++){
+      (function(file){
+        if (!/^image\//.test(file.type || '')) return;
+        var url = URL.createObjectURL(file);
+        var im = new Image();
+        im.onload = function(){
+          var side = Math.min(im.width, im.height) || 1;
+          var c = document.createElement('canvas');
+          c.width = c.height = 220;
+          var g = c.getContext('2d');
+          g.drawImage(im, (im.width - side) / 2, (im.height - side) / 2, side, side, 0, 0, 220, 220);
+          photos.push({
+            thumb: c,
+            full: url,
+            h: 0.18 + Math.random() * 0.60,
+            ang: Math.random() * TAU,
+            r: 0.84,
+            born: S.tt,
+            sx: 0, sy: 0, rr: 10
+          });
+          toast('挂上了一张照片');
+        };
+        im.onerror = function(){ toast('这张图片读不出来'); };
+        im.src = url;
+      })(list[i]);
+    }
+  }
+
+  document.getElementById('photoBtn').addEventListener('click', function(){
+    document.getElementById('photoInput').click();
+  });
+  document.getElementById('photoInput').addEventListener('change', function(){
+    if (this.files && this.files.length) addPhotos(this.files);
+    this.value = '';
+  });
+
+  /* ---------- 音乐（八音盒） ---------- */
+  var NOTE_BASE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  function noteFreq(name){
+    var m = /^([A-G])(#?)(-?\d)$/.exec(name);
+    if (!m) return 0;
+    var midi = NOTE_BASE[m[1]] + (m[2] ? 1 : 0) + (parseInt(m[3], 10) + 1) * 12;
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  var MEL = {
+    jingle: [['E4',0.5],['E4',0.5],['E4',1],['E4',0.5],['E4',0.5],['E4',1],['E4',0.5],['G4',0.5],['C4',1],['D4',0.5],['E4',1.5],
+             ['F4',0.5],['F4',0.5],['F4',1],['F4',0.5],['F4',0.5],['E4',1],['E4',0.5],['E4',0.5],['D4',0.5],['D4',0.5],['E4',0.5],['D4',1],['G4',2],['R',1.5]],
+    silent: [['G4',1.5],['A4',0.5],['G4',1],['E4',3],
+             ['G4',1.5],['A4',0.5],['G4',1],['E4',3],
+             ['D5',2],['D5',1],['B4',3],
+             ['C5',2],['C5',1],['G4',3],
+             ['A4',2],['A4',1],['C5',1.5],['B4',0.5],['A4',1],['G4',1.5],['A4',0.5],['G4',1],['E4',3],
+             ['D5',2],['D5',1],['F5',1.5],['D5',0.5],['B4',1],['C5',1.5],['E4',0.5],['E4',3],['R',1]],
+    wish:   [['D4',1],['G4',1],['G4',1],['A4',1],['G4',1],['B4',1],['C5',2],
+             ['D4',1],['G4',1],['G4',1],['A4',1],['G4',1],['B4',1],['C5',2],
+             ['D4',1],['G4',1],['G4',1],['A4',1],['G4',1],['B4',1],['C5',2],
+             ['D4',1],['G4',1],['G4',1],['A4',1],['G4',1],['B4',1],['C5',2],
+             ['D5',1],['D5',1],['C5',1],['B4',1],['A4',2],['B4',1],['A4',1],['G4',3],['R',1]]
+  };
+
+  var AU = { ctx: null, master: null, timer: 0, next: 0, idx: 0, playing: false, track: 'jingle', mode: 'synth', el: null };
+
+  function auEnsure(){
+    if (!AU.ctx){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      AU.ctx = new AC();
+      AU.master = AU.ctx.createGain();
+      AU.master.gain.value = 0;
+      AU.master.connect(AU.ctx.destination);
+    }
+    if (AU.ctx.state === 'suspended') AU.ctx.resume();
+    return true;
+  }
+
+  function auTone(f, t, dur, vel){
+    var c = AU.ctx;
+    var g = c.createGain();
+    var o1 = c.createOscillator();
+    var o2 = c.createOscillator();
+    var g2 = c.createGain();
+    o1.type = 'sine';
+    o2.type = 'triangle';
+    o1.frequency.value = f;
+    o2.frequency.value = f * 2.002;
+    g2.gain.value = 0.20;
+    o1.connect(g);
+    o2.connect(g2);
+    g2.connect(g);
+    g.connect(AU.master);
+    var peak = Math.max(0.0002, vel);
+    var tail = Math.max(0.45, dur * 1.8);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.32, dur * 1.7));
+    o1.start(t); o2.start(t);
+    o1.stop(t + tail); o2.stop(t + tail);
+  }
+
+  function auTick(){
+    if (!AU.playing || AU.mode !== 'synth' || !AU.ctx) return;
+    var beat = 0.44;
+    var mel = MEL[AU.track];
+    var now = AU.ctx.currentTime;
+    if (AU.next < now - 0.2) AU.next = now + 0.04;
+    while (AU.next < now + 0.30){
+      var nt = mel[AU.idx % mel.length];
+      var dur = nt[1] * beat;
+      if (nt[0] !== 'R') auTone(noteFreq(nt[0]), AU.next, dur, 0.19);
+      AU.next += dur;
+      AU.idx++;
+    }
+  }
+
+  function auSync(){
+    var b = document.getElementById('musicBtn');
+    b.setAttribute('aria-pressed', String(AU.playing));
+    document.getElementById('musicLabel').textContent = AU.playing ? '播放中' : '音乐';
+    document.getElementById('tracks').classList.toggle('on', AU.playing);
+    var btns = document.querySelectorAll('.tracks button[data-track]');
+    for (var i = 0; i < btns.length; i++){
+      var on = btns[i].getAttribute('data-track') === AU.track && AU.mode === 'synth';
+      btns[i].setAttribute('aria-pressed', String(on));
+    }
+  }
+
+  function auPlay(){
+    if (AU.mode === 'file' && AU.el){
+      AU.el.play().catch(function(){});
+      AU.playing = true;
+      auSync();
+      return;
+    }
+    if (!auEnsure()){ toast('这个浏览器不支持网页音频'); return; }
+    AU.playing = true;
+    AU.master.gain.cancelScheduledValues(AU.ctx.currentTime);
+    AU.master.gain.setTargetAtTime(0.30, AU.ctx.currentTime, 0.08);
+    AU.next = Math.max(AU.next, AU.ctx.currentTime + 0.10);
+    auTick();
+    if (!AU.timer) AU.timer = setInterval(auTick, 60);
+    auSync();
+  }
+
+  function auPause(){
+    AU.playing = false;
+    if (AU.timer){ clearInterval(AU.timer); AU.timer = 0; }
+    if (AU.mode === 'file' && AU.el){
+      AU.el.pause();
+    } else if (AU.master){
+      AU.master.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.09);
+    }
+    auSync();
+  }
+
+  document.getElementById('musicBtn').addEventListener('click', function(){
+    if (AU.playing) auPause(); else auPlay();
+  });
+
+  var trackBtns = document.querySelectorAll('.tracks button[data-track]');
+  for (var ti = 0; ti < trackBtns.length; ti++){
+    trackBtns[ti].addEventListener('click', function(){
+      AU.track = this.getAttribute('data-track');
+      AU.idx = 0;
+      AU.mode = 'synth';
+      if (AU.el && !AU.el.paused) AU.el.pause();
+      if (AU.ctx) AU.next = AU.ctx.currentTime + 0.05;
+      if (!AU.playing) auPlay(); else { auTick(); auSync(); }
+    });
+  }
+
+  document.getElementById('audioInput').addEventListener('change', function(){
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f) return;
+    if (!AU.el){
+      AU.el = new Audio();
+      AU.el.loop = true;
+      AU.el.volume = 0.55;
+    }
+    if (AU.el.getAttribute('src')) URL.revokeObjectURL(AU.el.getAttribute('src'));
+    AU.el.src = URL.createObjectURL(f);
+    AU.mode = 'file';
+    if (AU.timer){ clearInterval(AU.timer); AU.timer = 0; }
+    if (AU.master) AU.master.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.06);
+    AU.el.play().catch(function(){});
+    AU.playing = true;
+    auSync();
+    toast('已换成你选的音频');
+  });
+
   /* ---------- 主循环 ---------- */
   var last = 0, raf = 0;
   function frame(now){
@@ -732,7 +1060,7 @@
   resize();
   renderRail();
   start();
-  setTimeout(function(){ toast('点树挂彩球，点星星放烟花'); }, 900);
+  setTimeout(function(){ toast('可以挂彩球、挂照片，也能放一首曲子'); }, 900);
 })();
 </script>
 </body>
