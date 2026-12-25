@@ -175,6 +175,11 @@
   }
   .tracks button:hover,.tracks label:hover{background:rgba(20,44,42,.85);color:#dfeee9}
   .tracks button[aria-pressed="true"]{color:#f2d9b3;background:rgba(232,163,63,.14);border-color:rgba(232,163,63,.32)}
+  .tracks .range-tip{
+    padding:2px 12px 4px;font-size:11px;line-height:1.5;color:#6f8b86;
+    letter-spacing:.04em;white-space:nowrap;
+  }
+  .tracks .range-tip[hidden]{display:none}
 
   /* ---------- 照片放大 ---------- */
   .lightbox{
@@ -243,6 +248,9 @@
     <button type="button" data-track="silent" aria-pressed="false">平安夜</button>
     <button type="button" data-track="wish" aria-pressed="false">圣诞祝福</button>
     <label>本地音频<input type="file" id="audioInput" accept="audio/*" hidden></label>
+    <button type="button" id="markA" hidden>从这里开始</button>
+    <button type="button" id="markB" hidden>到这里结束</button>
+    <div class="range-tip" id="rangeTip" hidden></div>
     <button type="button" id="resetAudio" hidden>恢复八音盒</button>
   </div>
 </div>
@@ -947,6 +955,44 @@
     range: { start: 0, end: 0 }, monitor: 0, saved: false, label: ''
   };
   var RANGE = { start: 0, end: 0 };   /* 固定高潮段落的起点/终点（秒），0 表示整首 */
+  var RANGE_KEY = 'ct17.chorus';
+
+  (function loadRange(){
+    try {
+      var raw = localStorage.getItem(RANGE_KEY);
+      if (!raw) return;
+      var p = raw.split(','), a = parseFloat(p[0]), b = parseFloat(p[1]);
+      if (isFinite(a) && isFinite(b) && b > a + 1){ RANGE.start = a; RANGE.end = b; }
+    } catch(e){}
+  })();
+
+  function saveRange(){
+    try {
+      if (RANGE.end > RANGE.start + 1){
+        localStorage.setItem(RANGE_KEY, RANGE.start.toFixed(2) + ',' + RANGE.end.toFixed(2));
+      } else {
+        localStorage.removeItem(RANGE_KEY);
+      }
+    } catch(e){}
+  }
+
+  function fmtT(s){
+    s = Math.max(0, Math.floor(s));
+    var m = Math.floor(s / 60), r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  /* 把 RANGE 灌进播放器；有终点就只在这段里绕圈 */
+  function applyRange(){
+    AU.range.start = RANGE.start || 0;
+    AU.range.end = RANGE.end || 0;
+    if (AU.mode === 'file' && AU.el){
+      AU.el.loop = !AU.range.end;
+      if (AU.range.start && Math.abs(AU.el.currentTime - AU.range.start) > 1.4){
+        try { AU.el.currentTime = AU.range.start; } catch(e){}
+      }
+    }
+  }
 
   /* 自选音频：存进 IndexedDB，下次打开还是这首 */
   var DB_NAME = 'christmas-tree-audio';
@@ -994,7 +1040,6 @@
     AU.range.end = RANGE.end || 0;
     AU.el.loop = !AU.range.end;
     AU.saved = true;
-    if (AU.range.start) AU.el.currentTime = AU.range.start;
   }
 
   function auMonitorStart(){
@@ -1073,9 +1118,20 @@
     for (var i = 0; i < btns.length; i++){
       var on = btns[i].getAttribute('data-track') === AU.track && AU.mode === 'synth';
       btns[i].setAttribute('aria-pressed', String(on));
+      btns[i].hidden = AU.mode === 'file';
     }
     var reset = document.getElementById('resetAudio');
     if (reset) reset.hidden = AU.mode !== 'file';
+    var mkA = document.getElementById('markA'), mkB = document.getElementById('markB'), tip = document.getElementById('rangeTip');
+    if (mkA){
+      var isFile = AU.mode === 'file';
+      mkA.hidden = !isFile;
+      mkB.hidden = !isFile;
+      tip.hidden = !isFile;
+      tip.textContent = RANGE.end > RANGE.start + 1
+        ? '只循环 ' + fmtT(RANGE.start) + ' — ' + fmtT(RANGE.end)
+        : '整首循环';
+    }
   }
 
   function auPlay(){
@@ -1147,20 +1203,70 @@
     });
   }
 
-  document.getElementById('audioInput').addEventListener('change', function(){
-    var f = this.files && this.files[0];
-    this.value = '';
+  function useAudioFile(f){
     if (!f) return;
     AU.label = '自选曲';
     auUseBlob(f);
     idbSave(f);
     if (AU.timer){ clearInterval(AU.timer); AU.timer = 0; }
     if (AU.master) AU.master.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.06);
-    AU.el.play().catch(function(){});
-    AU.playing = true;
-    auMonitorStart();
-    auSync();
+    applyRange();
+    auPlay();
     toast('已换成这首，下次打开还在');
+  }
+
+  document.getElementById('audioInput').addEventListener('change', function(){
+    var f = this.files && this.files[0];
+    this.value = '';
+    useAudioFile(f);
+  });
+
+  /* 直接把音频拖进页面也算：酷狗的 kgg/kgm 是加密格式，认得出就当面说清楚 */
+  var DROP_AUDIO = /\.(mp3|m4a|wav|flac|aac|ogg|opus)$/i;
+  var DROP_DRM = /\.(kgg|kgm|kgma|krc|ncm|qmc0|qmcflac|mflac)$/i;
+  window.addEventListener('dragover', function(e){ e.preventDefault(); });
+  window.addEventListener('drop', function(e){
+    var dt = e.dataTransfer;
+    var f = dt && dt.files && dt.files[0];
+    if (!f) return;
+    if (DROP_DRM.test(f.name)){
+      e.preventDefault();
+      toast('这是音乐平台的加密格式，网页放不了，换 mp3 / m4a');
+      return;
+    }
+    if (!DROP_AUDIO.test(f.name) && !/^audio\//.test(f.type || '')) return;
+    e.preventDefault();
+    useAudioFile(f);
+  });
+
+  /* 播到高潮开头点一下 A，播到高潮结尾点一下 B，以后只在这段里循环 */
+  var markA = document.getElementById('markA'), markB = document.getElementById('markB');
+  if (markA) markA.addEventListener('click', function(){
+    if (AU.mode !== 'file' || !AU.el) return;
+    RANGE.start = Math.max(0, AU.el.currentTime);
+    if (!(RANGE.end > RANGE.start + 1)) RANGE.end = 0;
+    saveRange();
+    applyRange();
+    auSync();
+    if (RANGE.end){
+      toast('这段就是 ' + fmtT(RANGE.start) + ' — ' + fmtT(RANGE.end));
+    } else {
+      toast('高潮从 ' + fmtT(RANGE.start) + ' 起，播到结尾再点「到这里结束」');
+    }
+  });
+  if (markB) markB.addEventListener('click', function(){
+    if (AU.mode !== 'file' || !AU.el) return;
+    var t = AU.el.currentTime;
+    if (t - RANGE.start < 3){
+      toast('这段太短了，往后放一点再点');
+      return;
+    }
+    RANGE.end = t;
+    saveRange();
+    applyRange();
+    auSync();
+    if (AU.el && !AU.el.paused) AU.el.currentTime = RANGE.start;
+    toast('往后只循环 ' + fmtT(RANGE.start) + ' — ' + fmtT(RANGE.end));
   });
 
   document.getElementById('resetAudio').addEventListener('click', function(){
